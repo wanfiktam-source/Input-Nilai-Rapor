@@ -1,0 +1,2056 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jurnal Kelas & Penilaian Multi-Mapel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Firebase SDK (Compat v10 untuk kemudahan 1-file HTML tanpa bundler) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f1f5f9;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .nav-pill-active {
+      background: linear-gradient(135deg, #4f46e5 0%, #0d9488 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.35);
+    }
+    .nav-pill-inactive {
+      color: #475569;
+      background-color: transparent;
+    }
+    .nav-pill-inactive:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen pb-14 selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- ==================== HEADER UTAMA ==================== -->
+  <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg sticky top-0 z-50 border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      
+      <!-- Kiri: Judul Aplikasi & Identitas di Bawah Judul -->
+      <div class="flex items-start gap-3.5">
+        <div class="bg-gradient-to-br from-indigo-500 to-teal-500 p-2.5 rounded-2xl shadow-md shrink-0 mt-0.5">
+          <i class="fa-solid fa-graduation-cap text-xl text-white"></i>
+        </div>
+        <div class="space-y-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-snug">
+              Jurnal Kelas & Rekap Nilai Multi-Mapel
+            </h1>
+            <button type="button" onclick="openSyncModal()" id="syncBadge" title="Klik untuk atur sinkronisasi Cloud HP & Tablet" class="text-[11px] bg-white/10 hover:bg-white/20 text-slate-100 px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1.5 border border-white/15 transition">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="syncLabel">Mode Lokal</span>
+            </button>
+          </div>
+
+          <!-- Nama Identitas Sekolah, Guru & Semester di Bawah Judul -->
+          <div onclick="openIdentityModal()" title="Klik untuk mengubah identitas sekolah, guru, NIP, & semester" class="cursor-pointer group inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1 rounded-xl text-indigo-100 transition">
+            <span class="flex items-center gap-1.5 font-semibold text-white">
+              <i class="fa-solid fa-school text-teal-300"></i>
+              <span id="hdrSchool">Madrasah / Sekolah</span>
+            </span>
+            <span class="text-white/30">•</span>
+            <span class="flex items-center gap-1.5">
+              <i class="fa-solid fa-chalkboard-user text-indigo-300"></i>
+              <span id="hdrTeacher">Guru Mata Pelajaran</span>
+              <span id="hdrNipWrap" class="text-indigo-200/80 text-[11px]"></span>
+            </span>
+            <span class="text-white/30 hidden sm:inline">•</span>
+            <span class="flex items-center gap-1.5 text-teal-200 font-medium">
+              <i class="fa-solid fa-calendar-days text-teal-300"></i>
+              <span id="hdrSemester">Ganjil 2026/2027</span>
+            </span>
+            <span class="text-[10px] bg-indigo-500/40 group-hover:bg-indigo-500/70 text-white px-1.5 py-0.5 rounded-md ml-0.5 transition">
+              <i class="fa-solid fa-pen"></i>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kanan: Menu Kontrol Kelas, Identitas, Cloud & Ekspor -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div class="flex items-center bg-white/10 border border-white/15 rounded-xl px-2.5 py-1">
+          <i class="fa-solid fa-door-open text-teal-300 mr-1.5"></i>
+          <select id="activeClassSelect" onchange="changeActiveClass()" class="bg-transparent text-white py-1 pr-1 focus:outline-none font-semibold cursor-pointer">
+          </select>
+        </div>
+
+        <button type="button" onclick="openClassModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-xl font-semibold transition flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-plus"></i> Kelas
+        </button>
+
+        <button type="button" onclick="openIdentityModal()" class="bg-violet-600 hover:bg-violet-500 text-white px-3 py-2 rounded-xl font-semibold transition flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-id-card"></i> Identitas
+        </button>
+
+        <button type="button" onclick="openSyncModal()" class="bg-teal-600 hover:bg-teal-500 text-white px-3 py-2 rounded-xl font-semibold transition flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-cloud"></i> Sync Cloud
+        </button>
+
+        <button type="button" onclick="exportToExcel()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3 py-2 rounded-xl font-bold transition flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-file-excel"></i> Excel
+        </button>
+
+        <button type="button" onclick="exportToWord()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 px-3 py-2 rounded-xl font-bold transition flex items-center gap-1.5 shadow-xs">
+          <i class="fa-solid fa-file-word"></i> Word
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== NAVIGASI TAB MODERN ==================== -->
+  <nav class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs sticky top-[86px] lg:top-[74px] z-40">
+    <div class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs sm:text-sm">
+      <button type="button" onclick="switchTab('jurnal')" id="tab-jurnal" class="px-4 py-2 rounded-xl whitespace-nowrap font-semibold transition flex items-center gap-2 nav-pill-active">
+        <i class="fa-solid fa-calendar-check"></i> Jurnal & Absensi
+      </button>
+      <button type="button" onclick="switchTab('nilai')" id="tab-nilai" class="px-4 py-2 rounded-xl whitespace-nowrap font-semibold transition flex items-center gap-2 nav-pill-inactive">
+        <i class="fa-solid fa-calculator"></i> Input Nilai (UH1, UH2) & Adab
+      </button>
+      <button type="button" onclick="switchTab('rekap')" id="tab-rekap" class="px-4 py-2 rounded-xl whitespace-nowrap font-semibold transition flex items-center gap-2 nav-pill-inactive">
+        <i class="fa-solid fa-chart-pie"></i> Rekap Akhir Kelas
+      </button>
+      <button type="button" onclick="switchTab('siswa')" id="tab-siswa" class="px-4 py-2 rounded-xl whitespace-nowrap font-semibold transition flex items-center gap-2 nav-pill-inactive">
+        <i class="fa-solid fa-users-gear"></i> Data Siswa & Mapel
+      </button>
+    </div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- ==================== TAB 1: JURNAL & ABSENSI ==================== -->
+    <section id="view-jurnal" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Form Jurnal Mengajar -->
+        <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/90 h-fit">
+          <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
+            <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i class="fa-solid fa-pen-nib"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">Catat Jurnal Pertemuan</h2>
+              <p class="text-[11px] text-slate-500">Isi materi & simpan bersama absensi</p>
+            </div>
+          </div>
+          <form onsubmit="saveJournal(event)" class="space-y-3.5 text-sm">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Pertemuan</label>
+              <input type="date" id="jDate" required class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
+              <select id="jSubject" required class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 bg-white font-semibold text-slate-800 outline-none">
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Materi / Topik Bahasan</label>
+              <textarea id="jTopic" rows="2" required placeholder="Ringkasan materi yang diajarkan..." class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Catatan Kejadian / Kendala</label>
+              <input type="text" id="jNote" placeholder="Opsional (misal: Kuis UH1, diskusi kelompok)" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+            </div>
+            <button type="submit" class="w-full bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-700 hover:to-teal-700 text-white font-bold py-2.5 rounded-xl transition shadow-sm flex items-center justify-center gap-2">
+              <i class="fa-solid fa-check-circle"></i> Simpan Jurnal & Absen
+            </button>
+          </form>
+        </div>
+
+        <!-- Absensi Cepat Hari Ini -->
+        <div class="lg:col-span-2 bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-2 bg-slate-50/50">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-clipboard-user text-teal-600"></i>
+                Absensi Siswa (<span id="lblAbsenDate" class="text-indigo-600">Hari Ini</span>)
+              </h2>
+              <p class="text-xs text-slate-500">Pilih status kehadiran tiap siswa sebelum menekan Simpan Jurnal</p>
+            </div>
+            <button type="button" onclick="setAllPresent()" class="text-xs bg-teal-50 text-teal-700 hover:bg-teal-100 px-3.5 py-2 rounded-xl font-semibold border border-teal-200 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-check-double"></i> Hadir Semua
+            </button>
+          </div>
+          <div class="overflow-x-auto max-h-[420px]">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b sticky top-0 z-10">
+                <tr>
+                  <th class="py-3 px-4 w-12">No</th>
+                  <th class="py-3 px-4">Nama Siswa</th>
+                  <th class="py-3 px-4 text-center">Status Kehadiran</th>
+                </tr>
+              </thead>
+              <tbody id="absenTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Riwayat Jurnal Pertemuan -->
+      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-2 bg-slate-50/50">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-indigo-600"></i>
+            Riwayat Jurnal Mengajar - <span class="lblClassName text-indigo-700"></span>
+          </h2>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-slate-500 font-medium">Filter Mapel:</span>
+            <select id="filterJournalSubject" onchange="renderJournalHistory()" class="border border-slate-300 rounded-xl px-3 py-1.5 bg-white font-medium text-slate-700">
+              <option value="ALL">Semua Mata Pelajaran</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b">
+              <tr>
+                <th class="py-3 px-4">Tanggal</th>
+                <th class="py-3 px-4">Mata Pelajaran</th>
+                <th class="py-3 px-4">Materi Bahasan</th>
+                <th class="py-3 px-4">Rekap Hadir (H/S/I/A)</th>
+                <th class="py-3 px-4">Catatan</th>
+                <th class="py-3 px-4 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="journalHistoryBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: INPUT NILAI (UH1 & UH2) & ADAB ==================== -->
+    <section id="view-nilai" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
+        <div class="p-5 border-b border-slate-200/80 flex flex-wrap justify-between items-center gap-3 bg-gradient-to-r from-indigo-50/70 via-white to-teal-50/70">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2 class="text-base font-extrabold text-slate-800">
+                Input Penilaian - <span class="lblClassName text-indigo-700"></span>
+              </h2>
+              <div class="flex items-center gap-2 bg-white border border-indigo-200 px-3 py-1 rounded-xl shadow-2xs">
+                <label class="text-[11px] font-bold text-indigo-900 uppercase">Mapel:</label>
+                <select id="gradeSubjectSelect" onchange="changeActiveGradeSubject()" class="bg-transparent text-indigo-700 text-xs font-extrabold focus:outline-none cursor-pointer">
+                </select>
+              </div>
+            </div>
+            <p class="text-xs text-slate-600">
+              Rumus Kalkulasi: <b>Rata-Rata UH</b> = <code class="bg-indigo-100/80 text-indigo-900 px-1.5 py-0.5 rounded font-mono text-[11px]">(UH1 + UH2) ÷ 2</code> &rarr; <b>Nilai Akhir</b> = <b>Rata UH (20%)</b> + <b>UTS (20%)</b> + <b>UAS (40%)</b> + <b>Adab (20%)</b>
+            </p>
+          </div>
+          <button type="button" onclick="saveAllGrades()" class="bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-700 hover:to-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2 transition">
+            <i class="fa-solid fa-floppy-disk"></i> Simpan & Sinkron Nilai Mapel Ini
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-800 text-white text-[11px] uppercase tracking-wider">
+              <tr>
+                <th class="py-3 px-3 w-10 sticky left-0 bg-slate-800 z-20">No</th>
+                <th class="py-3 px-3 min-w-[175px] sticky left-10 bg-slate-800 z-20 border-r border-slate-700">Nama Siswa</th>
+                <th class="py-3 px-2 text-center w-20 bg-indigo-900/90">UH 1</th>
+                <th class="py-3 px-2 text-center w-20 bg-indigo-900/90">UH 2</th>
+                <th class="py-3 px-2 text-center w-24 bg-indigo-950 border-r border-slate-700">Rata UH<br><span class="text-[9px] text-indigo-300 font-normal">(Bobot 20%)</span></th>
+                <th class="py-3 px-2 text-center w-22">UTS<br><span class="text-[9px] text-slate-300 font-normal">(20%)</span></th>
+                <th class="py-3 px-2 text-center w-22">UAS<br><span class="text-[9px] text-slate-300 font-normal">(40%)</span></th>
+                <th class="py-3 px-2 text-center w-22 bg-amber-900/80">Adab<br><span class="text-[9px] text-amber-200 font-normal">(20%)</span></th>
+                <th class="py-3 px-3 min-w-[160px] bg-amber-900/60">Catatan Adab (<span id="lblGradeSubjectNote">Mapel</span>)</th>
+                <th class="py-3 px-3 text-right w-28 bg-teal-900 font-extrabold">Nilai Akhir</th>
+              </tr>
+            </thead>
+            <tbody id="gradesTableBody" class="divide-y divide-slate-200/80 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panduan Rubrik Adab -->
+      <div class="bg-gradient-to-r from-amber-50 to-orange-50/70 border border-amber-200/90 rounded-2xl p-4 text-xs text-amber-950 shadow-2xs">
+        <div class="font-bold mb-2 flex items-center gap-1.5 text-amber-900">
+          <i class="fa-solid fa-star text-amber-500"></i> Panduan Skala Penilaian Adab & Akhlak (0 - 100):
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div class="bg-white/90 p-2.5 rounded-xl border border-amber-200/80"><b>90 - 100 (Sangat Baik):</b> Santun, disiplin tinggi, menghormati guru & teman.</div>
+          <div class="bg-white/90 p-2.5 rounded-xl border border-amber-200/80"><b>80 - 89 (Baik):</b> Tertib mengikuti aturan kelas, sopan dalam bertutur kata.</div>
+          <div class="bg-white/90 p-2.5 rounded-xl border border-amber-200/80"><b>70 - 79 (Cukup):</b> Sesekali perlu diingatkan terkait ketertiban/kedisiplinan.</div>
+          <div class="bg-white/90 p-2.5 rounded-xl border border-amber-200/80"><b>&lt; 70 (Perlu Bimbingan):</b> Sering melanggar tata tertib, butuh pembinaan khusus.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: REKAP AKHIR KELAS ==================== -->
+    <section id="view-rekap" class="hidden space-y-6">
+      <!-- Filter Mapel di Rekap -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex flex-wrap justify-between items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
+            <i class="fa-solid fa-filter text-indigo-600"></i> Mode Tampilan Rekap:
+          </span>
+          <select id="rekapSubjectSelect" onchange="renderRekapTable()" class="bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl focus:outline-none cursor-pointer">
+          </select>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="exportToExcel()" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-file-excel"></i> Unduh Excel Semua Mapel (.xlsx)
+          </button>
+          <button type="button" onclick="exportToWord()" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-file-word"></i> Unduh Word (.doc)
+          </button>
+        </div>
+      </div>
+
+      <!-- Kartu Statistik Kelas -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg shrink-0">
+            <i class="fa-solid fa-award"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500 font-medium" id="lblStatScoreTitle">Rata-Rata Nilai Akhir</div>
+            <div class="text-2xl font-extrabold text-indigo-700 mt-0.5" id="statAvgScore">0</div>
+          </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg shrink-0">
+            <i class="fa-solid fa-heart"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">Rata-Rata Nilai Adab</div>
+            <div class="text-2xl font-extrabold text-amber-600 mt-0.5" id="statAvgAdab">0</div>
+          </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg shrink-0">
+            <i class="fa-solid fa-user-check"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">Rata-Rata Kehadiran</div>
+            <div class="text-2xl font-extrabold text-teal-600 mt-0.5" id="statAvgAttend">0%</div>
+          </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center text-lg shrink-0">
+            <i class="fa-solid fa-book-bookmark"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">Total Pertemuan Jurnal</div>
+            <div class="text-lg sm:text-xl font-extrabold text-slate-800 mt-0.5" id="statTotalMeetings">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabel Rekap Gabungan -->
+      <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
+        <div class="p-5 border-b border-slate-100 bg-slate-50/60">
+          <h2 class="text-base font-bold text-slate-800" id="lblRekapTableTitle">Laporan Rekapitulasi Lengkap - <span class="lblClassName text-indigo-700"></span></h2>
+          <p class="text-xs text-slate-500" id="lblRekapTableDesc">Gabungan persentase absensi, nilai ujian (UH1, UH2, UTS, UAS), dan adab siswa</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs tabular-nums">
+            <thead id="rekapTableHead" class="bg-slate-800 text-white uppercase tracking-wider">
+            </thead>
+            <tbody id="rekapTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: DATA SISWA & MAPEL ==================== -->
+    <section id="view-siswa" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Tambah Siswa Satuan / Massal -->
+        <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/90 space-y-4 h-fit">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-user-plus text-indigo-600"></i>
+            Tambah Siswa ke <span class="lblClassName text-indigo-700"></span>
+          </h2>
+          <form onsubmit="addSingleStudent(event)" class="space-y-3 text-sm">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap Siswa</label>
+              <input type="text" id="newStudentName" required placeholder="Contoh: Ahmad Fauzan" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">NIS / NISN (Opsional)</label>
+              <input type="text" id="newStudentNis" placeholder="Contoh: 2026001" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+            </div>
+            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition">
+              + Tambah Siswa
+            </button>
+          </form>
+
+          <hr class="border-slate-200">
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Paste Daftar NIS & Nama (Banyak Sekaligus)</label>
+            <p class="text-[11px] text-slate-500 mb-2">Salin 2 kolom (<b>NIS</b> dan <b>Nama</b>) langsung dari Excel, atau pisahkan dengan tanda koma/strip (contoh: <code>2026001, Ahmad Fauzan</code>). Jika hanya nama saja juga tetap terbaca:</p>
+            <textarea id="bulkStudentNames" rows="5" placeholder="2026001&#9;A. Zidan Atiq&#10;2026002, Abid Khoiron Akram&#10;2026003 - Alegra Maunthama" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+            <button type="button" onclick="addBulkStudents()" class="mt-2.5 w-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-2.5 rounded-xl transition">
+              Impor Daftar NIS & Nama
+            </button>
+          </div>
+        </div>
+
+        <!-- Daftar Siswa, Kelola Mapel & Backup JSON -->
+        <div class="lg:col-span-2 space-y-6">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+              <h2 class="text-sm font-bold text-slate-800">Daftar Siswa Terdaftar (<span id="lblStudentCount" class="text-indigo-600">0</span> Siswa)</h2>
+              <button type="button" onclick="deleteCurrentClass()" class="text-xs text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg font-semibold transition">
+                <i class="fa-solid fa-trash"></i> Hapus Kelas Ini
+              </button>
+            </div>
+            <div class="overflow-x-auto max-h-96">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b sticky top-0">
+                  <tr>
+                    <th class="py-2.5 px-4 w-12">No</th>
+                    <th class="py-2.5 px-4 w-32">NIS</th>
+                    <th class="py-2.5 px-4">Nama Siswa</th>
+                    <th class="py-2.5 px-4 text-center w-28">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="studentListBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Kelola Daftar Mata Pelajaran -->
+          <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/90 space-y-3 text-sm">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h3 class="font-bold text-slate-800 flex items-center gap-1.5">
+                  <i class="fa-solid fa-layer-group text-teal-600"></i> Daftar Mata Pelajaran
+                </h3>
+                <p class="text-xs text-slate-500">Mendukung nama mapel dengan titik/simbol (otomatis disanitasi untuk Cloud Sync)</p>
+              </div>
+              <form onsubmit="addNewSubject(event)" class="flex gap-2">
+                <input type="text" id="newSubjectName" required placeholder="Tambah mapel lain..." class="px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold transition">+ Tambah</button>
+              </form>
+            </div>
+            <div id="subjectBadgesList" class="flex flex-wrap gap-2 pt-1"></div>
+          </div>
+
+          <!-- Cadangan & Sinkronisasi Database -->
+          <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/90 space-y-3 text-sm">
+            <div>
+              <h3 class="font-bold text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-database text-indigo-600"></i> Cadangan & Sinkronisasi Database
+              </h3>
+              <p class="text-xs text-slate-500">Simpan cadangan file JSON lokal atau hubungkan ke Firebase Realtime Database</p>
+            </div>
+            <div class="pt-1 flex flex-wrap gap-2.5">
+              <button type="button" onclick="openSyncModal()" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 px-3.5 py-2 rounded-xl text-xs font-bold transition">
+                <i class="fa-solid fa-cloud"></i> Pengaturan Sinkronisasi HP & Tablet
+              </button>
+              <button type="button" onclick="backupJSON()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold transition">
+                <i class="fa-solid fa-download"></i> Backup Database (JSON)
+              </button>
+              <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition">
+                <i class="fa-solid fa-upload"></i> Pulihkan Database (JSON)
+                <input type="file" onchange="restoreJSON(event)" class="hidden" accept=".json">
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL UBAH IDENTITAS SEKOLAH & GURU ==================== -->
+  <div id="identityModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+        <h3 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center">
+            <i class="fa-solid fa-id-card"></i>
+          </span>
+          Identitas Sekolah, Guru & Semester
+        </h3>
+        <button type="button" onclick="closeIdentityModal()" class="text-slate-400 hover:text-slate-700 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <p class="text-xs text-slate-500">
+        Identitas ini akan tampil langsung di bawah judul utama aplikasi serta pada kop ekspor Excel & Word.
+      </p>
+
+      <form onsubmit="saveIdentityModal(event)" class="space-y-3.5 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Sekolah / Madrasah / Pesantren</label>
+          <input type="text" id="modalCfgSchool" required placeholder="Contoh: MTs / SMP Islam Terpadu..." class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-violet-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Guru Pengampu</label>
+          <input type="text" id="modalCfgTeacher" required placeholder="Nama lengkap & gelar" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-violet-500 outline-none">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">NIP / NIY (Opsional)</label>
+            <input type="text" id="modalCfgNip" placeholder="-" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran & Semester</label>
+            <input type="text" id="modalCfgSemester" required placeholder="Contoh: Ganjil 2026/2027" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-violet-500 outline-none">
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeIdentityModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+          <button type="submit" class="px-4 py-2 text-xs bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-xl shadow-sm flex items-center gap-1.5">
+            <i class="fa-solid fa-check"></i> Simpan Identitas
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL PENGATURAN SINKRONISASI CLOUD (FIREBASE) ==================== -->
+  <div id="syncModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+        <h3 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+          </span>
+          Sinkronisasi Real-Time (HP & Tablet)
+        </h3>
+        <button type="button" onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-700 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div id="syncStatusBox" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-center justify-between">
+        <span>Status saat ini: <b id="modalSyncStatusText">Mode Lokal (Belum terhubung ke Cloud)</b></span>
+        <span class="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">Auto-Sanitize Key Aktif</span>
+      </div>
+
+      <form onsubmit="connectFirebaseSync(event)" class="space-y-3.5 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">1. Firebase Database URL</label>
+          <input type="url" id="fbDatabaseUrl" required placeholder="https://nama-proyek-default-rtdb.asia-southeast1.firebasedatabase.app" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-teal-500 outline-none">
+          <p class="text-[11px] text-slate-500 mt-1">Salin URL dari menu <b>Build &rarr; Realtime Database</b> di Firebase Console.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">2. Kode Ruang / PIN Sinkronisasi Rahasia</label>
+          <input type="text" id="fbRoomCode" required placeholder="Contoh: guru-bangko-2026" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-teal-500 outline-none">
+          <p class="text-[11px] text-slate-500 mt-1">Masukkan <b>URL</b> & <b>Kode Ruang yang sama persis</b> di HP maupun Tablet agar data otomatis terhubung.</p>
+        </div>
+
+        <div class="bg-teal-50/80 border border-teal-200 rounded-xl p-3 text-xs text-teal-950 space-y-1.5">
+          <div class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-shield-halved text-teal-600"></i> Proteksi Auto-Sanitize Key Firebase Aktif:</div>
+          <p class="text-[11px] text-teal-900">Karakter khusus pada nama mapel (seperti titik pada <code>B. Inggris</code>, tanda <code>/</code>, <code>#</code>, <code>$</code>, <code>[</code>, <code>]</code>) otomatis disanitasi sebelum dikirim ke Firebase dan dipulihkan saat dibaca kembali.</p>
+          <div class="pt-1 flex flex-col gap-1.5 border-t border-teal-200/70 mt-1.5">
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold">
+              <input type="radio" name="syncDirection" value="pull" checked class="text-teal-600">
+              <span>Ambil Data dari Cloud (Jika di Cloud sudah ada data)</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold">
+              <input type="radio" name="syncDirection" value="push" class="text-teal-600">
+              <span>Unggah Data Perangkat Ini ke Cloud (Perangkat Utama)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="disconnectFirebaseSync()" class="px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-xl font-semibold">
+            Putuskan Sync
+          </button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeSyncModal()" class="px-4 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-xl font-semibold">Tutup</button>
+            <button type="submit" class="px-4 py-2 text-xs bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl shadow-sm">
+              Hubungkan & Sinkronkan
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL TAMBAH KELAS ==================== -->
+  <div id="classModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <h3 class="text-base font-extrabold text-slate-800 mb-3 flex items-center gap-2">
+        <i class="fa-solid fa-door-open text-indigo-600"></i> Buat Kelas Baru
+      </h3>
+      <form onsubmit="createNewClass(event)" class="space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nama Kelas</label>
+          <input type="text" id="newClassName" required placeholder="Contoh: Kelas VII-A / VIII-B" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeClassModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+          <button type="submit" class="px-4 py-2 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">Simpan Kelas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL EDIT SISWA ==================== -->
+  <div id="editStudentModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <h3 class="text-base font-extrabold text-slate-800 mb-3 flex items-center gap-2">
+        <i class="fa-solid fa-user-pen text-indigo-600"></i> Edit Data Siswa
+      </h3>
+      <form onsubmit="saveEditedStudent(event)" class="space-y-4 text-sm">
+        <input type="hidden" id="editStudentId">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">NIS / NISN</label>
+          <input type="text" id="editStudentNis" placeholder="Contoh: 2026001" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap Siswa</label>
+          <input type="text" id="editStudentName" required placeholder="Nama lengkap siswa" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditStudentModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+          <button type="submit" class="px-4 py-2 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ==================== STATE & INITIALIZATION ====================
+    const STORAGE_KEY = 'jurnal_kelas_multimapel_v4';
+    const PREV_STORAGE_KEY = 'jurnal_kelas_multimapel_v3';
+    const SYNC_CONFIG_KEY = 'jurnal_kelas_firebase_sync_v1';
+    const OLD_STORAGE_KEY = 'jurnal_kelas_app_v1';
+    const DEFAULT_SUBJECTS = ['Matematika', 'B. Inggris', 'Informatika'];
+
+    let firebaseDbRef = null;
+    let isApplyingRemoteUpdate = false;
+
+    // ==================== AUTO-SANITIZE KEY FIREBASE ENGINE ====================
+    // Firebase Realtime Database melarang karakter: . $ # [ ] / dan ASCII control chars pada key
+    function sanitizeFirebaseKey(key) {
+      let str = String(key ?? '').trim();
+      if (!str) return '_empty_key_';
+      return str
+        .replace(/\./g, '__DOT__')
+        .replace(/\$/g, '__DOLLAR__')
+        .replace(/#/g, '__HASH__')
+        .replace(/\[/g, '__LBRACK__')
+        .replace(/\]/g, '__RBRACK__')
+        .replace(/\//g, '__SLASH__')
+        .replace(/[\x00-\x1F\x7F]/g, '');
+    }
+
+    function unsanitizeFirebaseKey(key) {
+      return String(key ?? '')
+        .replace(/__DOT__/g, '.')
+        .replace(/__DOLLAR__/g, '$')
+        .replace(/__HASH__/g, '#')
+        .replace(/__LBRACK__/g, '[')
+        .replace(/__RBRACK__/g, ']')
+        .replace(/__SLASH__/g, '/');
+    }
+
+    function sanitizePayloadForFirebase(obj) {
+      if (obj === null || obj === undefined) return null;
+      if (Array.isArray(obj)) {
+        return obj.map(item => sanitizePayloadForFirebase(item));
+      }
+      if (typeof obj === 'object') {
+        const cleanObj = {};
+        Object.keys(obj).forEach(k => {
+          const val = obj[k];
+          if (val !== undefined && typeof val !== 'function') {
+            const safeKey = sanitizeFirebaseKey(k);
+            cleanObj[safeKey] = sanitizePayloadForFirebase(val);
+          }
+        });
+        return cleanObj;
+      }
+      return obj;
+    }
+
+    function unsanitizePayloadFromFirebase(obj) {
+      if (obj === null || obj === undefined) return obj;
+      if (Array.isArray(obj)) {
+        return obj.map(item => unsanitizePayloadFromFirebase(item));
+      }
+      if (typeof obj === 'object') {
+        const restoredObj = {};
+        Object.keys(obj).forEach(k => {
+          const originalKey = unsanitizeFirebaseKey(k);
+          restoredObj[originalKey] = unsanitizePayloadFromFirebase(obj[k]);
+        });
+        return restoredObj;
+      }
+      return obj;
+    }
+
+    function sanitizeRoomCode(code) {
+      const cleaned = String(code ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      return cleaned || 'default_room';
+    }
+
+    // ==================== NORMALISASI & MIGRASI STRUKTUR DATA ====================
+    function normalizeGradeRecord(g) {
+      if (!g || typeof g !== 'object') {
+        return { uh1: 0, uh2: 0, uts: 0, uas: 0, adab: 85, adabNote: 'Baik' };
+      }
+      // Migrasi dari format lama (single 'uh') ke 'uh1' dan 'uh2'
+      if (g.uh1 === undefined || g.uh2 === undefined) {
+        const legacyUh = parseFloat(g.uh) || 0;
+        g.uh1 = g.uh1 !== undefined ? (parseFloat(g.uh1) || 0) : legacyUh;
+        g.uh2 = g.uh2 !== undefined ? (parseFloat(g.uh2) || 0) : legacyUh;
+      }
+      delete g.uh;
+      g.uh1 = parseFloat(g.uh1) || 0;
+      g.uh2 = parseFloat(g.uh2) || 0;
+      g.uts = parseFloat(g.uts) || 0;
+      g.uas = parseFloat(g.uas) || 0;
+      g.adab = g.adab !== undefined ? (parseFloat(g.adab) || 0) : 85;
+      g.adabNote = g.adabNote !== undefined ? g.adabNote : 'Baik';
+      return g;
+    }
+
+    function normalizeDataStructure(data) {
+      if (!data || typeof data !== 'object') data = {};
+      if (!data.config) {
+        data.config = { school: 'Madrasah / Sekolah', semester: 'Ganjil 2026/2027', teacher: 'Guru Mata Pelajaran', nip: '-' };
+      }
+      if (!data.subjects || !Array.isArray(data.subjects) || data.subjects.length === 0) {
+        data.subjects = [...DEFAULT_SUBJECTS];
+      }
+      if (!data.activeGradeSubject || !data.subjects.includes(data.activeGradeSubject)) {
+        data.activeGradeSubject = data.subjects[0];
+      }
+      if (!data.classes || !Array.isArray(data.classes) || data.classes.length === 0) {
+        data.classes = [{ id: 'cls_1', name: 'Kelas VIII-A', students: [], journals: [] }];
+      }
+      data.classes.forEach(cls => {
+        if (!cls.students) cls.students = [];
+        if (!cls.journals) cls.journals = [];
+        cls.students.forEach(st => {
+          if (!st.grades) st.grades = {};
+          data.subjects.forEach(subj => {
+            st.grades[subj] = normalizeGradeRecord(st.grades[subj]);
+          });
+        });
+      });
+      if (!data.activeClassId || !data.classes.some(c => c.id === data.activeClassId)) {
+        data.activeClassId = data.classes[0].id;
+      }
+      return data;
+    }
+
+    function loadInitialData() {
+      let saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved) return normalizeDataStructure(saved);
+
+      let prev = JSON.parse(localStorage.getItem(PREV_STORAGE_KEY));
+      if (prev) return normalizeDataStructure(prev);
+
+      let old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));
+      if (old) {
+        old.subjects = [...DEFAULT_SUBJECTS];
+        old.activeGradeSubject = DEFAULT_SUBJECTS[0];
+        old.classes.forEach(cls => {
+          cls.students.forEach(st => {
+            if (!st.grades) {
+              st.grades = {};
+              DEFAULT_SUBJECTS.forEach((subj, i) => {
+                const baseUh = i === 0 ? (st.uh || 0) : 0;
+                st.grades[subj] = i === 0
+                  ? { uh1: baseUh, uh2: baseUh, uts: st.uts || 0, uas: st.uas || 0, adab: st.adab ?? 85, adabNote: st.adabNote || 'Baik' }
+                  : { uh1: 0, uh2: 0, uts: 0, uas: 0, adab: 85, adabNote: 'Baik' };
+              });
+            }
+          });
+        });
+        return normalizeDataStructure(old);
+      }
+
+      return normalizeDataStructure({
+        config: {
+          school: 'Madrasah / Sekolah',
+          semester: 'Ganjil 2026/2027',
+          teacher: 'Guru Mata Pelajaran',
+          nip: '-'
+        },
+        subjects: [...DEFAULT_SUBJECTS],
+        activeGradeSubject: 'Matematika',
+        activeClassId: 'cls_1',
+        classes: [
+          {
+            id: 'cls_1',
+            name: 'Kelas VIII-A',
+            students: [
+              {
+                id: 's1', nis: '001', name: 'A. Zidan Atiq',
+                grades: {
+                  'Matematika': { uh1: 84, uh2: 86, uts: 82, uas: 88, adab: 92, adabNote: 'Sangat santun dan aktif' },
+                  'B. Inggris': { uh1: 86, uh2: 90, uts: 85, uas: 90, adab: 92, adabNote: 'Aktif berbicara' },
+                  'Informatika': { uh1: 88, uh2: 92, uts: 88, uas: 92, adab: 92, adabNote: 'Tertib di lab' }
+                }
+              },
+              {
+                id: 's2', nis: '002', name: 'Abid Khoiron Akram',
+                grades: {
+                  'Matematika': { uh1: 78, uh2: 82, uts: 78, uas: 84, adab: 88, adabNote: 'Tertib dan disiplin' },
+                  'B. Inggris': { uh1: 80, uh2: 84, uts: 80, uas: 85, adab: 88, adabNote: 'Baik' },
+                  'Informatika': { uh1: 85, uh2: 87, uts: 84, uas: 88, adab: 90, adabNote: 'Teliti' }
+                }
+              },
+              {
+                id: 's3', nis: '003', name: 'Alegra Maunthama',
+                grades: {
+                  'Matematika': { uh1: 86, uh2: 90, uts: 85, uas: 90, adab: 90, adabNote: 'Menghormati guru dan teman' },
+                  'B. Inggris': { uh1: 84, uh2: 86, uts: 84, uas: 87, adab: 90, adabNote: 'Sopan' },
+                  'Informatika': { uh1: 88, uh2: 90, uts: 87, uas: 91, adab: 90, adabNote: 'Sangat baik' }
+                }
+              }
+            ],
+            journals: []
+          }
+        ]
+      });
+    }
+
+    let appData = loadInitialData();
+    let tempAttendance = {};
+
+    function ensureStudentGrade(st, subj) {
+      if (!st.grades) st.grades = {};
+      st.grades[subj] = normalizeGradeRecord(st.grades[subj]);
+      return st.grades[subj];
+    }
+
+    function saveState(skipCloudPush = false) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      if (!skipCloudPush && firebaseDbRef && !isApplyingRemoteUpdate) {
+        updateSyncUI('syncing', 'Menyimpan...');
+        const rawPayload = {
+          ...appData,
+          _lastUpdated: Date.now()
+        };
+        const safePayload = sanitizePayloadForFirebase(rawPayload);
+        firebaseDbRef.set(safePayload)
+          .then(() => updateSyncUI('connected', 'Cloud Tersinkron'))
+          .catch((err) => {
+            console.error('Firebase write error:', err);
+            updateSyncUI('error', 'Gagal Sync (Offline)');
+          });
+      }
+      renderAll();
+    }
+
+    function getActiveClass() {
+      return appData.classes.find(c => c.id === appData.activeClassId) || appData.classes[0];
+    }
+
+    // ==================== FIREBASE CLOUD SYNC ENGINE ====================
+    function updateSyncUI(status, text) {
+      const dot = document.getElementById('syncDot');
+      const label = document.getElementById('syncLabel');
+      const modalText = document.getElementById('modalSyncStatusText');
+      if (!dot || !label) return;
+
+      label.innerText = text;
+      if (modalText) modalText.innerText = text;
+
+      dot.className = 'w-2 h-2 rounded-full ';
+      if (status === 'connected') dot.className += 'bg-emerald-400 animate-pulse';
+      else if (status === 'syncing') dot.className += 'bg-sky-400 animate-ping';
+      else if (status === 'error') dot.className += 'bg-rose-500';
+      else dot.className += 'bg-amber-400';
+    }
+
+    function initFirebaseFromSavedConfig() {
+      const cfg = JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY));
+      if (!cfg || !cfg.databaseURL || !cfg.roomCode) {
+        updateSyncUI('local', 'Mode Lokal');
+        return;
+      }
+
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp({ databaseURL: cfg.databaseURL });
+        } else if (firebase.app().options.databaseURL !== cfg.databaseURL) {
+          firebase.app().delete().then(() => {
+            firebase.initializeApp({ databaseURL: cfg.databaseURL });
+            attachRealtimeListener(cfg.roomCode, 'pull');
+          });
+          return;
+        }
+        attachRealtimeListener(cfg.roomCode, 'pull');
+      } catch (err) {
+        console.error('Init Firebase error:', err);
+        updateSyncUI('error', 'URL Firebase Salah');
+      }
+    }
+
+    function attachRealtimeListener(roomCode, initialAction = 'pull') {
+      const cleanRoom = sanitizeRoomCode(roomCode);
+      if (firebaseDbRef) firebaseDbRef.off();
+
+      firebaseDbRef = firebase.database().ref('jurnal_kelas_rooms/' + cleanRoom);
+      updateSyncUI('syncing', 'Menghubungkan...');
+
+      if (initialAction === 'push') {
+        const safePayload = sanitizePayloadForFirebase({ ...appData, _lastUpdated: Date.now() });
+        firebaseDbRef.set(safePayload)
+          .then(() => {
+            updateSyncUI('connected', 'Cloud Tersinkron');
+            listenToCloudChanges();
+          })
+          .catch(err => {
+            alert('Gagal mengirim ke Firebase: ' + err.message + '\nPastikan Rules Realtime Database sudah diatur ke true.');
+            updateSyncUI('error', 'Izin Ditolak');
+          });
+      } else {
+        firebaseDbRef.once('value')
+          .then(snapshot => {
+            const rawRemote = snapshot.val();
+            const remoteData = unsanitizePayloadFromFirebase(rawRemote);
+            if (remoteData && remoteData.classes) {
+              isApplyingRemoteUpdate = true;
+              const currentClassId = appData.activeClassId;
+              const currentGradeSubj = appData.activeGradeSubject;
+              appData = normalizeDataStructure(remoteData);
+              if (appData.classes.some(c => c.id === currentClassId)) {
+                appData.activeClassId = currentClassId;
+              }
+              if (appData.subjects.includes(currentGradeSubj)) {
+                appData.activeGradeSubject = currentGradeSubj;
+              }
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+              renderAll();
+              isApplyingRemoteUpdate = false;
+            } else {
+              const safePayload = sanitizePayloadForFirebase({ ...appData, _lastUpdated: Date.now() });
+              firebaseDbRef.set(safePayload);
+            }
+            updateSyncUI('connected', 'Cloud Tersinkron');
+            listenToCloudChanges();
+          })
+          .catch(err => {
+            alert('Gagal terhubung ke Firebase: ' + err.message);
+            updateSyncUI('error', 'Gagal Terhubung');
+          });
+      }
+    }
+
+    function listenToCloudChanges() {
+      if (!firebaseDbRef) return;
+      firebaseDbRef.on('value', (snapshot) => {
+        const rawRemote = snapshot.val();
+        const remoteData = unsanitizePayloadFromFirebase(rawRemote);
+        if (!remoteData || !remoteData.classes) return;
+
+        isApplyingRemoteUpdate = true;
+        const preservedClassId = appData.activeClassId;
+        const preservedGradeSubj = appData.activeGradeSubject;
+
+        appData = normalizeDataStructure(remoteData);
+        if (appData.classes.some(c => c.id === preservedClassId)) {
+          appData.activeClassId = preservedClassId;
+        }
+        if (appData.subjects.includes(preservedGradeSubj)) {
+          appData.activeGradeSubject = preservedGradeSubj;
+        }
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        renderAll();
+        updateSyncUI('connected', 'Cloud Tersinkron');
+        isApplyingRemoteUpdate = false;
+      });
+    }
+
+    function openSyncModal() {
+      const cfg = JSON.parse(localStorage.getItem(SYNC_CONFIG_KEY)) || {};
+      document.getElementById('fbDatabaseUrl').value = cfg.databaseURL || '';
+      document.getElementById('fbRoomCode').value = cfg.roomCode || '';
+      document.getElementById('syncModal').classList.remove('hidden');
+      document.getElementById('syncModal').classList.add('flex');
+    }
+
+    function closeSyncModal() {
+      document.getElementById('syncModal').classList.add('hidden');
+      document.getElementById('syncModal').classList.remove('flex');
+    }
+
+    function connectFirebaseSync(e) {
+      e.preventDefault();
+      let databaseURL = document.getElementById('fbDatabaseUrl').value.trim().replace(/\/$/, '');
+      const roomCode = document.getElementById('fbRoomCode').value.trim();
+      const direction = document.querySelector('input[name="syncDirection"]:checked').value;
+
+      if (!databaseURL || !roomCode) return;
+      localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify({ databaseURL, roomCode }));
+
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp({ databaseURL });
+        } else if (firebase.app().options.databaseURL !== databaseURL) {
+          firebase.app().delete().then(() => {
+            firebase.initializeApp({ databaseURL });
+            attachRealtimeListener(roomCode, direction);
+          });
+          closeSyncModal();
+          return;
+        }
+        attachRealtimeListener(roomCode, direction);
+        closeSyncModal();
+      } catch (err) {
+        alert('Format Firebase Database URL tidak valid: ' + err.message);
+      }
+    }
+
+    function disconnectFirebaseSync() {
+      if (confirm('Putuskan sinkronisasi Cloud? Data tetap tersimpan secara lokal di perangkat ini.')) {
+        if (firebaseDbRef) {
+          firebaseDbRef.off();
+          firebaseDbRef = null;
+        }
+        localStorage.removeItem(SYNC_CONFIG_KEY);
+        updateSyncUI('local', 'Mode Lokal');
+        closeSyncModal();
+      }
+    }
+
+    // ==================== MODAL IDENTITAS SEKOLAH & GURU ====================
+    function openIdentityModal() {
+      document.getElementById('modalCfgSchool').value = appData.config.school || '';
+      document.getElementById('modalCfgTeacher').value = appData.config.teacher || '';
+      document.getElementById('modalCfgNip').value = appData.config.nip || '';
+      document.getElementById('modalCfgSemester').value = appData.config.semester || '';
+      document.getElementById('identityModal').classList.remove('hidden');
+      document.getElementById('identityModal').classList.add('flex');
+    }
+
+    function closeIdentityModal() {
+      document.getElementById('identityModal').classList.add('hidden');
+      document.getElementById('identityModal').classList.remove('flex');
+    }
+
+    function saveIdentityModal(e) {
+      e.preventDefault();
+      appData.config.school = document.getElementById('modalCfgSchool').value.trim() || 'Madrasah / Sekolah';
+      appData.config.teacher = document.getElementById('modalCfgTeacher').value.trim() || 'Guru Mata Pelajaran';
+      appData.config.nip = document.getElementById('modalCfgNip').value.trim() || '-';
+      appData.config.semester = document.getElementById('modalCfgSemester').value.trim() || 'Ganjil 2026/2027';
+      closeIdentityModal();
+      saveState();
+    }
+
+    // ==================== NAVIGATION & UI ====================
+    function switchTab(tabName) {
+      ['jurnal', 'nilai', 'rekap', 'siswa'].forEach(t => {
+        document.getElementById('view-' + t).classList.add('hidden');
+        const btn = document.getElementById('tab-' + t);
+        btn.classList.remove('nav-pill-active');
+        btn.classList.add('nav-pill-inactive');
+      });
+      document.getElementById('view-' + tabName).classList.remove('hidden');
+      const activeBtn = document.getElementById('tab-' + tabName);
+      activeBtn.classList.remove('nav-pill-inactive');
+      activeBtn.classList.add('nav-pill-active');
+      renderAll();
+    }
+
+    function openClassModal() {
+      document.getElementById('classModal').classList.remove('hidden');
+      document.getElementById('classModal').classList.add('flex');
+    }
+
+    function closeClassModal() {
+      document.getElementById('classModal').classList.add('hidden');
+      document.getElementById('classModal').classList.remove('flex');
+    }
+
+    function createNewClass(e) {
+      e.preventDefault();
+      const name = document.getElementById('newClassName').value.trim();
+      if (!name) return;
+      const newId = 'cls_' + Date.now();
+      appData.classes.push({ id: newId, name, students: [], journals: [] });
+      appData.activeClassId = newId;
+      document.getElementById('newClassName').value = '';
+      closeClassModal();
+      saveState();
+    }
+
+    function changeActiveClass() {
+      appData.activeClassId = document.getElementById('activeClassSelect').value;
+      tempAttendance = {};
+      saveState(true);
+    }
+
+    function changeActiveGradeSubject() {
+      appData.activeGradeSubject = document.getElementById('gradeSubjectSelect').value;
+      saveState(true);
+    }
+
+    function deleteCurrentClass() {
+      if (appData.classes.length <= 1) {
+        alert('Minimal harus ada 1 kelas tersisa.');
+        return;
+      }
+      const cls = getActiveClass();
+      if (confirm(`Yakin ingin menghapus ${cls.name} beserta seluruh data nilai & jurnalnya?`)) {
+        appData.classes = appData.classes.filter(c => c.id !== cls.id);
+        appData.activeClassId = appData.classes[0].id;
+        saveState();
+      }
+    }
+
+    // ==================== KELOLA MATA PELAJARAN ====================
+    function addNewSubject(e) {
+      e.preventDefault();
+      const input = document.getElementById('newSubjectName');
+      const name = input.value.trim();
+      if (!name) return;
+      if (appData.subjects.some(s => s.toLowerCase() === name.toLowerCase())) {
+        alert('Mata pelajaran tersebut sudah ada dalam daftar.');
+        return;
+      }
+      appData.subjects.push(name);
+      input.value = '';
+      saveState();
+    }
+
+    function deleteSubjectByIndex(idx) {
+      const subj = appData.subjects[idx];
+      if (!subj) return;
+      deleteSubject(subj);
+    }
+
+    function deleteSubject(subj) {
+      if (appData.subjects.length <= 1) {
+        alert('Minimal harus ada 1 mata pelajaran.');
+        return;
+      }
+      if (confirm(`Hapus mata pelajaran "${subj}" dari daftar pilihan?`)) {
+        appData.subjects = appData.subjects.filter(s => s !== subj);
+        if (appData.activeGradeSubject === subj) {
+          appData.activeGradeSubject = appData.subjects[0];
+        }
+        saveState();
+      }
+    }
+
+    // ==================== JURNAL & ABSENSI ====================
+    function initDate() {
+      const today = new Date().toISOString().split('T')[0];
+      const dateInput = document.getElementById('jDate');
+      if (!dateInput.value) dateInput.value = today;
+      document.getElementById('lblAbsenDate').innerText = dateInput.value;
+      dateInput.addEventListener('change', () => {
+        document.getElementById('lblAbsenDate').innerText = dateInput.value;
+      });
+    }
+
+    function setAttendance(studentId, status) {
+      tempAttendance[studentId] = status;
+      renderAttendanceTable();
+    }
+
+    function setAllPresent() {
+      const cls = getActiveClass();
+      cls.students.forEach(s => tempAttendance[s.id] = 'H');
+      renderAttendanceTable();
+    }
+
+    function saveJournal(e) {
+      e.preventDefault();
+      const cls = getActiveClass();
+      if (cls.students.length === 0) {
+        alert('Tambahkan siswa terlebih dahulu di tab Data Siswa & Mapel!');
+        return;
+      }
+      const date = document.getElementById('jDate').value;
+      const subject = document.getElementById('jSubject').value;
+      const topic = document.getElementById('jTopic').value.trim();
+      const note = document.getElementById('jNote').value.trim();
+
+      const attendanceRecord = {};
+      cls.students.forEach(s => {
+        attendanceRecord[s.id] = tempAttendance[s.id] || 'H';
+      });
+
+      cls.journals.unshift({
+        id: 'j_' + Date.now(),
+        date,
+        subject,
+        topic,
+        note,
+        attendance: attendanceRecord
+      });
+
+      document.getElementById('jTopic').value = '';
+      document.getElementById('jNote').value = '';
+      tempAttendance = {};
+      alert(`Jurnal pertemuan (${subject}) dan absensi berhasil disimpan!`);
+      saveState();
+    }
+
+    function deleteJournal(jId) {
+      if (confirm('Hapus catatan jurnal pertemuan ini?')) {
+        const cls = getActiveClass();
+        cls.journals = cls.journals.filter(j => j.id !== jId);
+        saveState();
+      }
+    }
+
+    // ==================== PENILAIAN (UH1 & UH2) & ADAB MULTI-MAPEL ====================
+    function calcUhAverage(g) {
+      const uh1 = parseFloat(g.uh1) || 0;
+      const uh2 = parseFloat(g.uh2) || 0;
+      return (uh1 + uh2) / 2;
+    }
+
+    function calcSubjectFinalScore(g) {
+      const uhAvg = calcUhAverage(g);
+      const uts = parseFloat(g.uts) || 0;
+      const uas = parseFloat(g.uas) || 0;
+      const adab = parseFloat(g.adab) || 0;
+      return (uhAvg * 0.2) + (uts * 0.2) + (uas * 0.4) + (adab * 0.2);
+    }
+
+    function getPredikat(score) {
+      if (score >= 90) return 'A (Sangat Baik)';
+      if (score >= 80) return 'B (Baik)';
+      if (score >= 70) return 'C (Cukup)';
+      return 'D (Perlu Bimbingan)';
+    }
+
+    function getPredikatBadge(score) {
+      if (score >= 90) return '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-lg font-bold">A</span>';
+      if (score >= 80) return '<span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-lg font-bold">B</span>';
+      if (score >= 70) return '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg font-bold">C</span>';
+      return '<span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded-lg font-bold">D</span>';
+    }
+
+    function getAdabLabel(adab) {
+      if (adab >= 90) return 'Sangat Baik';
+      if (adab >= 80) return 'Baik';
+      if (adab >= 70) return 'Cukup';
+      return 'Perlu Bimbingan';
+    }
+
+    function updateGradeInline(studentId, field, value) {
+      const cls = getActiveClass();
+      const st = cls.students.find(s => s.id === studentId);
+      if (!st) return;
+      const subj = appData.activeGradeSubject;
+      const g = ensureStudentGrade(st, subj);
+
+      if (field === 'adabNote') {
+        g[field] = value;
+      } else {
+        let num = parseFloat(value);
+        if (isNaN(num)) num = 0;
+        if (num > 100) num = 100;
+        if (num < 0) num = 0;
+        g[field] = num;
+      }
+
+      const uhAvgEl = document.getElementById('uh_avg_' + studentId);
+      if (uhAvgEl) uhAvgEl.innerText = calcUhAverage(g).toFixed(1);
+
+      const finalScore = calcSubjectFinalScore(g);
+      const finalEl = document.getElementById('final_' + studentId);
+      if (finalEl) {
+        finalEl.innerHTML = `${finalScore.toFixed(1)} ${getPredikatBadge(finalScore)}`;
+      }
+    }
+
+    function saveAllGrades() {
+      saveState();
+      alert(`Seluruh nilai mata pelajaran ${appData.activeGradeSubject} berhasil disimpan & disinkronkan!`);
+    }
+
+    // ==================== MANAJEMEN SISWA ====================
+    function createEmptyGradesObject() {
+      const grades = {};
+      appData.subjects.forEach(subj => {
+        grades[subj] = { uh1: 0, uh2: 0, uts: 0, uas: 0, adab: 85, adabNote: 'Baik' };
+      });
+      return grades;
+    }
+
+    function addSingleStudent(e) {
+      e.preventDefault();
+      const cls = getActiveClass();
+      const name = document.getElementById('newStudentName').value.trim();
+      const nis = document.getElementById('newStudentNis').value.trim() || '-';
+      if (!name) return;
+
+      cls.students.push({
+        id: 's_' + Date.now(),
+        nis,
+        name,
+        grades: createEmptyGradesObject()
+      });
+
+      document.getElementById('newStudentName').value = '';
+      document.getElementById('newStudentNis').value = '';
+      saveState();
+    }
+
+    function addBulkStudents() {
+      const cls = getActiveClass();
+      const raw = document.getElementById('bulkStudentNames').value;
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (lines.length === 0) return;
+
+      let addedCount = 0;
+      lines.forEach((line, idx) => {
+        let nis = '-';
+        let name = line;
+
+        if (line.includes('\t')) {
+          const parts = line.split('\t').map(p => p.trim());
+          if (parts.length >= 2) {
+            nis = parts[0] || '-';
+            name = parts.slice(1).join(' ').trim();
+          }
+        } else if (line.includes(',')) {
+          const parts = line.split(',');
+          nis = parts[0].trim() || '-';
+          name = parts.slice(1).join(',').trim();
+        } else if (line.includes(';')) {
+          const parts = line.split(';');
+          nis = parts[0].trim() || '-';
+          name = parts.slice(1).join(';').trim();
+        } else if (line.includes('|')) {
+          const parts = line.split('|');
+          nis = parts[0].trim() || '-';
+          name = parts.slice(1).join('|').trim();
+        } else if (/^[0-9A-Za-z.\/-]+\s+-\s+/.test(line)) {
+          const match = line.match(/^([0-9A-Za-z.\/-]+)\s+-\s+(.+)$/);
+          if (match) {
+            nis = match[1].trim();
+            name = match[2].trim();
+          }
+        }
+
+        if (!name) return;
+
+        cls.students.push({
+          id: 's_' + Date.now() + '_' + idx,
+          nis: nis || '-',
+          name: name,
+          grades: createEmptyGradesObject()
+        });
+        addedCount++;
+      });
+
+      document.getElementById('bulkStudentNames').value = '';
+      alert(`${addedCount} data siswa (NIS & Nama) berhasil diimpor!`);
+      saveState();
+    }
+
+    function openEditStudentModal(sId) {
+      const cls = getActiveClass();
+      const st = cls.students.find(s => s.id === sId);
+      if (!st) return;
+      document.getElementById('editStudentId').value = st.id;
+      document.getElementById('editStudentNis').value = st.nis === '-' ? '' : st.nis;
+      document.getElementById('editStudentName').value = st.name;
+      document.getElementById('editStudentModal').classList.remove('hidden');
+      document.getElementById('editStudentModal').classList.add('flex');
+    }
+
+    function closeEditStudentModal() {
+      document.getElementById('editStudentModal').classList.add('hidden');
+      document.getElementById('editStudentModal').classList.remove('flex');
+    }
+
+    function saveEditedStudent(e) {
+      e.preventDefault();
+      const cls = getActiveClass();
+      const sId = document.getElementById('editStudentId').value;
+      const nis = document.getElementById('editStudentNis').value.trim() || '-';
+      const name = document.getElementById('editStudentName').value.trim();
+      if (!name) return;
+
+      const st = cls.students.find(s => s.id === sId);
+      if (st) {
+        st.nis = nis;
+        st.name = name;
+      }
+      closeEditStudentModal();
+      saveState();
+    }
+
+    function deleteStudent(sId) {
+      if (confirm('Hapus siswa ini dari kelas?')) {
+        const cls = getActiveClass();
+        cls.students = cls.students.filter(s => s.id !== sId);
+        saveState();
+      }
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderAll() {
+      const cls = getActiveClass();
+
+      // Render Identitas di bawah judul
+      document.getElementById('hdrSchool').innerText = appData.config.school || 'Madrasah / Sekolah';
+      document.getElementById('hdrTeacher').innerText = appData.config.teacher || 'Guru Mata Pelajaran';
+      const nipVal = (appData.config.nip || '').trim();
+      document.getElementById('hdrNipWrap').innerText = (nipVal && nipVal !== '-') ? `(NIP: ${nipVal})` : '';
+      document.getElementById('hdrSemester').innerText = appData.config.semester || 'Ganjil 2026/2027';
+
+      const select = document.getElementById('activeClassSelect');
+      select.innerHTML = appData.classes.map(c =>
+        `<option value="${c.id}" class="text-slate-900" ${c.id === cls.id ? 'selected' : ''}>${c.name}</option>`
+      ).join('');
+
+      document.querySelectorAll('.lblClassName').forEach(el => el.innerText = cls.name);
+      document.getElementById('lblStudentCount').innerText = cls.students.length;
+
+      const currentJSubj = document.getElementById('jSubject').value;
+      document.getElementById('jSubject').innerHTML = appData.subjects.map(s =>
+        `<option value="${s}" ${s === currentJSubj ? 'selected' : ''}>${s}</option>`
+      ).join('');
+
+      const currentFilterSubj = document.getElementById('filterJournalSubject').value || 'ALL';
+      document.getElementById('filterJournalSubject').innerHTML =
+        `<option value="ALL">Semua Mata Pelajaran</option>` +
+        appData.subjects.map(s => `<option value="${s}" ${s === currentFilterSubj ? 'selected' : ''}>${s}</option>`).join('');
+
+      if (!appData.subjects.includes(appData.activeGradeSubject)) {
+        appData.activeGradeSubject = appData.subjects[0];
+      }
+      document.getElementById('gradeSubjectSelect').innerHTML = appData.subjects.map(s =>
+        `<option value="${s}" ${s === appData.activeGradeSubject ? 'selected' : ''}>${s}</option>`
+      ).join('');
+      document.getElementById('lblGradeSubjectNote').innerText = appData.activeGradeSubject;
+
+      const currentRekapMode = document.getElementById('rekapSubjectSelect').value || 'ALL_SUMMARY';
+      document.getElementById('rekapSubjectSelect').innerHTML =
+        `<option value="ALL_SUMMARY" ${currentRekapMode === 'ALL_SUMMARY' ? 'selected' : ''}>Ringkasan Semua Mapel (${appData.subjects.join(', ')})</option>` +
+        appData.subjects.map(s => `<option value="${s}" ${s === currentRekapMode ? 'selected' : ''}>Detail Per Mapel: ${s}</option>`).join('');
+
+      document.getElementById('subjectBadgesList').innerHTML = appData.subjects.map((s, idx) => `
+        <span class="inline-flex items-center gap-2 bg-indigo-50 border border-indigo-200 text-indigo-900 px-3 py-1 rounded-full text-xs font-semibold">
+          ${s}
+          <button type="button" onclick="deleteSubjectByIndex(${idx})" class="text-indigo-500 hover:text-rose-600"><i class="fa-solid fa-xmark"></i></button>
+        </span>
+      `).join('');
+
+      renderAttendanceTable();
+      renderJournalHistory();
+      renderGradesTable();
+      renderRekapTable();
+      renderStudentList();
+    }
+
+    function renderAttendanceTable() {
+      const cls = getActiveClass();
+      const tbody = document.getElementById('absenTableBody');
+      if (cls.students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-8 text-center text-slate-400 text-xs">Belum ada siswa di kelas ini. Tambahkan di tab <b>Data Siswa & Mapel</b>.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = cls.students.map((s, idx) => {
+        const st = tempAttendance[s.id] || 'H';
+        const btnClass = (val, activeColor) => st === val
+          ? `${activeColor} text-white font-bold shadow-2xs`
+          : `bg-slate-100 text-slate-600 hover:bg-slate-200`;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2.5 px-4 text-slate-500 font-mono text-xs">${idx + 1}</td>
+            <td class="py-2.5 px-4 font-semibold text-slate-800">${s.name}</td>
+            <td class="py-2.5 px-4 text-center">
+              <div class="inline-flex rounded-xl overflow-hidden border border-slate-200 text-xs">
+                <button type="button" onclick="setAttendance('${s.id}', 'H')" class="px-3 py-1.5 transition ${btnClass('H', 'bg-teal-600')}">Hadir</button>
+                <button type="button" onclick="setAttendance('${s.id}', 'S')" class="px-3 py-1.5 transition ${btnClass('S', 'bg-amber-500')}">Sakit</button>
+                <button type="button" onclick="setAttendance('${s.id}', 'I')" class="px-3 py-1.5 transition ${btnClass('I', 'bg-indigo-500')}">Izin</button>
+                <button type="button" onclick="setAttendance('${s.id}', 'A')" class="px-3 py-1.5 transition ${btnClass('A', 'bg-rose-600')}">Alpa</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderJournalHistory() {
+      const cls = getActiveClass();
+      const filterSubj = document.getElementById('filterJournalSubject').value || 'ALL';
+      const tbody = document.getElementById('journalHistoryBody');
+
+      const filtered = filterSubj === 'ALL'
+        ? cls.journals
+        : cls.journals.filter(j => j.subject === filterSubj);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">Belum ada catatan jurnal pertemuan.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(j => {
+        const vals = Object.values(j.attendance || {});
+        const h = vals.filter(v => v === 'H').length;
+        const s = vals.filter(v => v === 'S').length;
+        const i = vals.filter(v => v === 'I').length;
+        const a = vals.filter(v => v === 'A').length;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-4 font-mono text-xs font-semibold whitespace-nowrap text-slate-700">${j.date}</td>
+            <td class="py-3 px-4"><span class="bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-lg font-bold text-xs">${j.subject}</span></td>
+            <td class="py-3 px-4 font-medium text-slate-800">${j.topic}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs space-x-1">
+              <span class="bg-teal-100 text-teal-800 px-2 py-0.5 rounded-md font-bold">H:${h}</span>
+              <span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md font-bold">S:${s}</span>
+              <span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-md font-bold">I:${i}</span>
+              <span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded-md font-bold">A:${a}</span>
+            </td>
+            <td class="py-3 px-4 text-slate-500 text-xs">${j.note || '-'}</td>
+            <td class="py-3 px-4 text-center">
+              <button type="button" onclick="deleteJournal('${j.id}')" class="text-slate-400 hover:text-rose-600 p-1 transition"><i class="fa-solid fa-trash-can"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderGradesTable() {
+      const cls = getActiveClass();
+      const subj = appData.activeGradeSubject;
+      const tbody = document.getElementById('gradesTableBody');
+      if (cls.students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-slate-400 text-xs">Belum ada siswa di kelas ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = cls.students.map((s, idx) => {
+        const g = ensureStudentGrade(s, subj);
+        const uhAvg = calcUhAverage(g).toFixed(1);
+        const finalVal = calcSubjectFinalScore(g);
+        return `
+          <tr class="hover:bg-slate-50/90 group transition">
+            <td class="py-2.5 px-3 text-slate-500 font-mono text-xs sticky left-0 bg-white group-hover:bg-slate-50 z-10">${idx + 1}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-800 sticky left-10 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-100">${s.name}</td>
+            <td class="py-2 px-1.5 bg-indigo-50/30">
+              <input type="number" step="any" min="0" max="100" value="${g.uh1}" oninput="updateGradeInline('${s.id}', 'uh1', this.value)" class="w-full text-center border border-indigo-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-lg py-1.5 text-sm font-medium bg-white outline-none">
+            </td>
+            <td class="py-2 px-1.5 bg-indigo-50/30">
+              <input type="number" step="any" min="0" max="100" value="${g.uh2}" oninput="updateGradeInline('${s.id}', 'uh2', this.value)" class="w-full text-center border border-indigo-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-lg py-1.5 text-sm font-medium bg-white outline-none">
+            </td>
+            <td class="py-2.5 px-2 text-center bg-indigo-50/60 border-r border-slate-100">
+              <span id="uh_avg_${s.id}" class="inline-block bg-indigo-100 text-indigo-900 font-bold text-xs px-2.5 py-1 rounded-lg">${uhAvg}</span>
+            </td>
+            <td class="py-2 px-1.5">
+              <input type="number" step="any" min="0" max="100" value="${g.uts}" oninput="updateGradeInline('${s.id}', 'uts', this.value)" class="w-full text-center border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-lg py-1.5 text-sm font-medium outline-none">
+            </td>
+            <td class="py-2 px-1.5">
+              <input type="number" step="any" min="0" max="100" value="${g.uas}" oninput="updateGradeInline('${s.id}', 'uas', this.value)" class="w-full text-center border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-lg py-1.5 text-sm font-medium outline-none">
+            </td>
+            <td class="py-2 px-1.5 bg-amber-50/40">
+              <input type="number" step="any" min="0" max="100" value="${g.adab}" oninput="updateGradeInline('${s.id}', 'adab', this.value)" class="w-full text-center border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 rounded-lg py-1.5 text-sm font-bold text-amber-950 bg-white outline-none">
+            </td>
+            <td class="py-2 px-2 bg-amber-50/40">
+              <input type="text" value="${g.adabNote || ''}" oninput="updateGradeInline('${s.id}', 'adabNote', this.value)" placeholder="Catatan adab..." class="w-full border border-amber-200 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none">
+            </td>
+            <td class="py-2.5 px-3 text-right font-extrabold text-teal-800 bg-teal-50/40 whitespace-nowrap" id="final_${s.id}">
+              ${finalVal.toFixed(1)} ${getPredikatBadge(finalVal)}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function getStudentAttendanceSummary(cls, studentId, filterSubject = null) {
+      let h = 0, s = 0, i = 0, a = 0;
+      cls.journals.forEach(j => {
+        if (filterSubject && j.subject !== filterSubject) return;
+        const status = j.attendance ? j.attendance[studentId] : null;
+        if (status === 'H') h++;
+        else if (status === 'S') s++;
+        else if (status === 'I') i++;
+        else if (status === 'A') a++;
+      });
+      const total = h + s + i + a;
+      const pct = total > 0 ? Math.round((h / total) * 100) : 100;
+      return { h, s, i, a, total, pct };
+    }
+
+    function renderRekapTable() {
+      const cls = getActiveClass();
+      const mode = document.getElementById('rekapSubjectSelect').value || 'ALL_SUMMARY';
+      const thead = document.getElementById('rekapTableHead');
+      const tbody = document.getElementById('rekapTableBody');
+
+      if (mode === 'ALL_SUMMARY') {
+        document.getElementById('lblStatScoreTitle').innerText = 'Rata-Rata Semua Mapel';
+        document.getElementById('statTotalMeetings').innerText = cls.journals.length + ' Pertemuan';
+        document.getElementById('lblRekapTableTitle').innerHTML = `Rekapitulasi Nilai Akhir Semua Mata Pelajaran - <span class="text-indigo-700">${cls.name}</span>`;
+        document.getElementById('lblRekapTableDesc').innerText = `Perbandingan nilai akhir tiap mata pelajaran (UH1 & UH2 terhitung otomatis) beserta rata-rata keseluruhan`;
+
+        const subjHeaders = appData.subjects.map(s => `<th class="py-3 px-3 text-right">${s}</th>`).join('');
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-3">No</th>
+            <th class="py-3 px-3">NIS</th>
+            <th class="py-3 px-3">Nama Siswa</th>
+            <th class="py-3 px-2 text-center">H</th>
+            <th class="py-3 px-2 text-center">S</th>
+            <th class="py-3 px-2 text-center">I</th>
+            <th class="py-3 px-2 text-center">A</th>
+            <th class="py-3 px-3 text-center">% Hadir</th>
+            ${subjHeaders}
+            <th class="py-3 px-3 text-right bg-amber-900/70">Rata2 Adab</th>
+            <th class="py-3 px-3 text-right bg-indigo-900">Rata-Rata Akhir</th>
+            <th class="py-3 px-3 text-center">Predikat</th>
+          </tr>
+        `;
+
+        if (cls.students.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="${11 + appData.subjects.length}" class="py-8 text-center text-slate-400 text-xs">Belum ada data siswa.</td></tr>`;
+          return;
+        }
+
+        let classSumAvg = 0, classSumAdab = 0, classSumAttend = 0;
+
+        tbody.innerHTML = cls.students.map((st, idx) => {
+          const att = getStudentAttendanceSummary(cls, st.id);
+          let stSubjSum = 0;
+          let stAdabSum = 0;
+
+          const subjCells = appData.subjects.map(subj => {
+            const g = ensureStudentGrade(st, subj);
+            const val = calcSubjectFinalScore(g);
+            stSubjSum += val;
+            stAdabSum += (parseFloat(g.adab) || 0);
+            return `<td class="py-2.5 px-3 text-right font-semibold text-slate-700">${val.toFixed(1)}</td>`;
+          }).join('');
+
+          const avgScore = stSubjSum / appData.subjects.length;
+          const avgAdab = stAdabSum / appData.subjects.length;
+
+          classSumAvg += avgScore;
+          classSumAdab += avgAdab;
+          classSumAttend += att.pct;
+
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3 text-slate-500 font-mono text-xs">${idx + 1}</td>
+              <td class="py-2.5 px-3 font-mono text-xs text-slate-500">${st.nis}</td>
+              <td class="py-2.5 px-3 font-semibold text-slate-800">${st.name}</td>
+              <td class="py-2.5 px-2 text-center text-teal-700 font-bold">${att.h}</td>
+              <td class="py-2.5 px-2 text-center text-amber-600 font-semibold">${att.s}</td>
+              <td class="py-2.5 px-2 text-center text-indigo-600 font-semibold">${att.i}</td>
+              <td class="py-2.5 px-2 text-center text-rose-600 font-bold">${att.a}</td>
+              <td class="py-2.5 px-3 text-center font-semibold">${att.pct}%</td>
+              ${subjCells}
+              <td class="py-2.5 px-3 text-right font-bold text-amber-700 bg-amber-50/40">${avgAdab.toFixed(1)}</td>
+              <td class="py-2.5 px-3 text-right font-extrabold text-indigo-800 bg-indigo-50/60">${avgScore.toFixed(1)}</td>
+              <td class="py-2.5 px-3 text-center text-xs font-semibold">${getPredikat(avgScore)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        const count = cls.students.length;
+        document.getElementById('statAvgScore').innerText = (classSumAvg / count).toFixed(1);
+        document.getElementById('statAvgAdab').innerText = (classSumAdab / count).toFixed(1);
+        document.getElementById('statAvgAttend').innerText = Math.round(classSumAttend / count) + '%';
+
+      } else {
+        const subj = mode;
+        const subjMeetings = cls.journals.filter(j => j.subject === subj).length;
+        document.getElementById('lblStatScoreTitle').innerText = `Rata-Rata ${subj}`;
+        document.getElementById('statTotalMeetings').innerText = `${subjMeetings} Pertemuan (${subj})`;
+        document.getElementById('lblRekapTableTitle').innerHTML = `Detail Rekap Nilai & Absensi (${subj}) - <span class="text-indigo-700">${cls.name}</span>`;
+        document.getElementById('lblRekapTableDesc').innerText = `Rincian UH 1, UH 2, Rata UH (20%), UTS (20%), UAS (40%), Adab (20%), dan kehadiran mapel ${subj}`;
+
+        thead.innerHTML = `
+          <tr>
+            <th class="py-3 px-3">No</th>
+            <th class="py-3 px-3">Nama Siswa</th>
+            <th class="py-3 px-2 text-center">H</th>
+            <th class="py-3 px-2 text-center">S</th>
+            <th class="py-3 px-2 text-center">I</th>
+            <th class="py-3 px-2 text-center">A</th>
+            <th class="py-3 px-3 text-center">% Hadir</th>
+            <th class="py-3 px-2.5 text-right bg-indigo-900/80">UH 1</th>
+            <th class="py-3 px-2.5 text-right bg-indigo-900/80">UH 2</th>
+            <th class="py-3 px-2.5 text-right bg-indigo-950">Rata UH</th>
+            <th class="py-3 px-2.5 text-right">UTS</th>
+            <th class="py-3 px-2.5 text-right">UAS</th>
+            <th class="py-3 px-2.5 text-right">Adab</th>
+            <th class="py-3 px-3 text-right bg-teal-900">Nilai Akhir</th>
+            <th class="py-3 px-3 text-center">Predikat</th>
+            <th class="py-3 px-3">Catatan Adab</th>
+          </tr>
+        `;
+
+        if (cls.students.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="16" class="py-8 text-center text-slate-400 text-xs">Belum ada data siswa.</td></tr>`;
+          return;
+        }
+
+        let sumFinal = 0, sumAdab = 0, sumAttend = 0;
+
+        tbody.innerHTML = cls.students.map((st, idx) => {
+          const att = getStudentAttendanceSummary(cls, st.id, subj);
+          const g = ensureStudentGrade(st, subj);
+          const uhAvg = calcUhAverage(g);
+          const finalVal = calcSubjectFinalScore(g);
+          sumFinal += finalVal;
+          sumAdab += (parseFloat(g.adab) || 0);
+          sumAttend += att.pct;
+
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3 text-slate-500 font-mono text-xs">${idx + 1}</td>
+              <td class="py-2.5 px-3 font-semibold text-slate-800">${st.name}</td>
+              <td class="py-2.5 px-2 text-center text-teal-700 font-bold">${att.h}</td>
+              <td class="py-2.5 px-2 text-center text-amber-600 font-semibold">${att.s}</td>
+              <td class="py-2.5 px-2 text-center text-indigo-600 font-semibold">${att.i}</td>
+              <td class="py-2.5 px-2 text-center text-rose-600 font-bold">${att.a}</td>
+              <td class="py-2.5 px-3 text-center font-semibold">${att.pct}%</td>
+              <td class="py-2.5 px-2.5 text-right text-slate-700">${g.uh1}</td>
+              <td class="py-2.5 px-2.5 text-right text-slate-700">${g.uh2}</td>
+              <td class="py-2.5 px-2.5 text-right font-bold text-indigo-800 bg-indigo-50/50">${uhAvg.toFixed(1)}</td>
+              <td class="py-2.5 px-2.5 text-right">${g.uts}</td>
+              <td class="py-2.5 px-2.5 text-right">${g.uas}</td>
+              <td class="py-2.5 px-2.5 text-right font-bold text-amber-700">${g.adab}</td>
+              <td class="py-2.5 px-3 text-right font-extrabold text-teal-800 bg-teal-50/60">${finalVal.toFixed(1)}</td>
+              <td class="py-2.5 px-3 text-center text-xs font-semibold">${getPredikat(finalVal)}</td>
+              <td class="py-2.5 px-3 text-xs text-slate-600">${g.adabNote || getAdabLabel(g.adab)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        const count = cls.students.length;
+        document.getElementById('statAvgScore').innerText = (sumFinal / count).toFixed(1);
+        document.getElementById('statAvgAdab').innerText = (sumAdab / count).toFixed(1);
+        document.getElementById('statAvgAttend').innerText = Math.round(sumAttend / count) + '%';
+      }
+    }
+
+    function renderStudentList() {
+      const cls = getActiveClass();
+      const tbody = document.getElementById('studentListBody');
+      if (cls.students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 text-xs">Belum ada siswa terdaftar.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = cls.students.map((s, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-4 text-slate-500 font-mono text-xs">${idx + 1}</td>
+          <td class="py-2.5 px-4 text-slate-600 font-mono text-xs">${s.nis}</td>
+          <td class="py-2.5 px-4 font-semibold text-slate-800">${s.name}</td>
+          <td class="py-2.5 px-4 text-center space-x-1.5">
+            <button type="button" onclick="openEditStudentModal('${s.id}')" title="Edit Data Siswa" class="text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button type="button" onclick="deleteStudent('${s.id}')" title="Hapus Siswa" class="text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // ==================== EKSPOR EXCEL (.XLSX) MULTI-MAPEL ====================
+    function exportToExcel() {
+      const cls = getActiveClass();
+      const wb = XLSX.utils.book_new();
+
+      const summaryHeader = ['No', 'NIS', 'Nama Siswa', 'Hadir (H)', 'Sakit (S)', 'Izin (I)', 'Alpa (A)', '% Kehadiran', ...appData.subjects.map(s => `Nilai ${s}`), 'Rata-Rata Adab', 'Rata-Rata Akhir', 'Predikat'];
+      const summaryRows = [
+        [appData.config.school.toUpperCase()],
+        [`REKAPITULASI NILAI AKHIR SEMUA MATA PELAJARAN & ABSENSI - ${cls.name}`],
+        [`Semester: ${appData.config.semester} | Guru Pengampu: ${appData.config.teacher} | NIP/NIY: ${appData.config.nip}`],
+        [],
+        summaryHeader
+      ];
+
+      cls.students.forEach((st, idx) => {
+        const att = getStudentAttendanceSummary(cls, st.id);
+        let sumScore = 0, sumAdab = 0;
+        const subjVals = appData.subjects.map(subj => {
+          const g = ensureStudentGrade(st, subj);
+          const val = parseFloat(calcSubjectFinalScore(g).toFixed(1));
+          sumScore += val;
+          sumAdab += (parseFloat(g.adab) || 0);
+          return val;
+        });
+        const avgScore = parseFloat((sumScore / appData.subjects.length).toFixed(1));
+        const avgAdab = parseFloat((sumAdab / appData.subjects.length).toFixed(1));
+
+        summaryRows.push([
+          idx + 1, st.nis, st.name, att.h, att.s, att.i, att.a, att.pct + '%',
+          ...subjVals, avgAdab, avgScore, getPredikat(avgScore)
+        ]);
+      });
+
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+      wsSummary['!cols'] = [{wch: 5}, {wch: 12}, {wch: 28}, {wch: 9}, {wch: 9}, {wch: 9}, {wch: 9}, {wch: 12}, ...appData.subjects.map(() => ({wch: 16})), {wch: 14}, {wch: 15}, {wch: 18}];
+      XLSX.utils.book_append_sheet(wb, wsSummary, 'Rekap Semua Mapel');
+
+      appData.subjects.forEach(subj => {
+        const safeSheetName = ('Nilai ' + subj).replace(/[\\/?*[\]]/g, '').slice(0, 31);
+        const rows = [
+          [appData.config.school.toUpperCase()],
+          [`DETAIL PENILAIAN MATA PELAJARAN: ${subj.toUpperCase()} - ${cls.name}`],
+          [`Semester: ${appData.config.semester} | Guru Pengampu: ${appData.config.teacher} | NIP/NIY: ${appData.config.nip}`],
+          [],
+          ['No', 'NIS', 'Nama Siswa', 'H', 'S', 'I', 'A', '% Hadir', 'UH 1', 'UH 2', 'Rata UH (20%)', 'UTS (20%)', 'UAS (40%)', 'Adab (20%)', 'Nilai Akhir', 'Predikat', 'Catatan Adab']
+        ];
+
+        cls.students.forEach((st, idx) => {
+          const att = getStudentAttendanceSummary(cls, st.id, subj);
+          const g = ensureStudentGrade(st, subj);
+          const uhAvg = parseFloat(calcUhAverage(g).toFixed(1));
+          const finalVal = parseFloat(calcSubjectFinalScore(g).toFixed(1));
+          rows.push([
+            idx + 1, st.nis, st.name, att.h, att.s, att.i, att.a, att.pct + '%',
+            g.uh1, g.uh2, uhAvg, g.uts, g.uas, g.adab, finalVal, getPredikat(finalVal), g.adabNote || getAdabLabel(g.adab)
+          ]);
+        });
+
+        const wsSubj = XLSX.utils.aoa_to_sheet(rows);
+        wsSubj['!cols'] = [{wch: 5}, {wch: 12}, {wch: 28}, {wch: 6}, {wch: 6}, {wch: 6}, {wch: 6}, {wch: 11}, {wch: 9}, {wch: 9}, {wch: 14}, {wch: 12}, {wch: 12}, {wch: 13}, {wch: 13}, {wch: 18}, {wch: 28}];
+        XLSX.utils.book_append_sheet(wb, wsSubj, safeSheetName);
+      });
+
+      const jurnalRows = [
+        [`JURNAL KEGIATAN MENGAJAR - ${cls.name}`],
+        [`Guru Pengampu: ${appData.config.teacher} | Semester: ${appData.config.semester}`],
+        [],
+        ['No', 'Tanggal', 'Mata Pelajaran', 'Materi / Topik Bahasan', 'Hadir', 'Sakit', 'Izin', 'Alpa', 'Catatan Pertemuan']
+      ];
+
+      cls.journals.forEach((j, idx) => {
+        const vals = Object.values(j.attendance || {});
+        jurnalRows.push([
+          idx + 1, j.date, j.subject, j.topic,
+          vals.filter(v => v === 'H').length,
+          vals.filter(v => v === 'S').length,
+          vals.filter(v => v === 'I').length,
+          vals.filter(v => v === 'A').length,
+          j.note || '-'
+        ]);
+      });
+
+      const wsJurnal = XLSX.utils.aoa_to_sheet(jurnalRows);
+      wsJurnal['!cols'] = [{wch: 5}, {wch: 14}, {wch: 22}, {wch: 40}, {wch: 8}, {wch: 8}, {wch: 8}, {wch: 8}, {wch: 30}];
+      XLSX.utils.book_append_sheet(wb, wsJurnal, 'Jurnal Mengajar');
+
+      const fileName = `Jurnal_Nilai_MultiMapel_${cls.name.replace(/\s+/g, '_')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+    }
+
+    // ==================== EKSPOR WORD (.DOC) MULTI-MAPEL ====================
+    function exportToWord() {
+      const cls = getActiveClass();
+      const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+      const subjThs = appData.subjects.map(s => `<th>${s}</th>`).join('');
+      const summaryTrs = cls.students.map((st, idx) => {
+        const att = getStudentAttendanceSummary(cls, st.id);
+        let sumScore = 0, sumAdab = 0;
+        const subjTds = appData.subjects.map(subj => {
+          const g = ensureStudentGrade(st, subj);
+          const val = calcSubjectFinalScore(g);
+          sumScore += val;
+          sumAdab += (parseFloat(g.adab) || 0);
+          return `<td style="text-align:center;">${val.toFixed(1)}</td>`;
+        }).join('');
+        const avgScore = (sumScore / appData.subjects.length).toFixed(1);
+        const avgAdab = (sumAdab / appData.subjects.length).toFixed(1);
+
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td style="text-align:center;">${st.nis}</td>
+            <td>${st.name}</td>
+            <td style="text-align:center;">${att.h}/${att.s}/${att.i}/${att.a} (${att.pct}%)</td>
+            ${subjTds}
+            <td style="text-align:center;">${avgAdab}</td>
+            <td style="text-align:center; font-weight:bold;">${avgScore}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const perSubjectSections = appData.subjects.map((subj, sIdx) => {
+        const rows = cls.students.map((st, idx) => {
+          const g = ensureStudentGrade(st, subj);
+          const uhAvg = calcUhAverage(g).toFixed(1);
+          const finalVal = calcSubjectFinalScore(g).toFixed(1);
+          return `
+            <tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td>${st.name}</td>
+              <td style="text-align:center;">${g.uh1}</td>
+              <td style="text-align:center;">${g.uh2}</td>
+              <td style="text-align:center; font-weight:bold;">${uhAvg}</td>
+              <td style="text-align:center;">${g.uts}</td>
+              <td style="text-align:center;">${g.uas}</td>
+              <td style="text-align:center;">${g.adab}</td>
+              <td style="text-align:center; font-weight:bold;">${finalVal}</td>
+              <td>${g.adabNote || getAdabLabel(g.adab)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        return `
+          <h4>B.${sIdx + 1}. RINCIAN PENILAIAN MATA PELAJARAN: ${subj.toUpperCase()}</h4>
+          <table>
+            <thead>
+              <tr>
+                <th width="30">No</th><th>Nama Siswa</th><th>UH 1</th><th>UH 2</th><th>Rata UH (20%)</th><th>UTS (20%)</th><th>UAS (40%)</th><th>Adab (20%)</th><th>Nilai Akhir</th><th>Catatan Adab</th>
+              </tr>
+            </thead>
+            <tbody>${rows || '<tr><td colspan="10" style="text-align:center;">Belum ada data</td></tr>'}</tbody>
+          </table>
+        `;
+      }).join('');
+
+      const jurnalTr = cls.journals.map((j, idx) => {
+        const vals = Object.values(j.attendance || {});
+        const summary = `H:${vals.filter(v=>v==='H').length}, S:${vals.filter(v=>v==='S').length}, I:${vals.filter(v=>v==='I').length}, A:${vals.filter(v=>v==='A').length}`;
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td>${j.date}</td>
+            <td>${j.subject}</td>
+            <td>${j.topic}</td>
+            <td style="text-align:center;">${summary}</td>
+            <td>${j.note || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const htmlDoc = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head><meta charset='utf-8'><title>Laporan Jurnal & Nilai Multi-Mapel</title>
+        <style>
+          body { font-family: 'Times New Roman', serif; font-size: 11pt; }
+          h2, h3 { text-align: center; margin: 2px 0; }
+          table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 18px; font-size: 10pt; }
+          th, td { border: 1px solid #000; padding: 5px; }
+          th { background-color: #e2e8f0; }
+          .meta { margin-top: 12px; margin-bottom: 10px; font-size: 11pt; }
+          .meta td { border: none; padding: 2px 5px; }
+        </style>
+        </head>
+        <body>
+          <h2>${appData.config.school.toUpperCase()}</h2>
+          <h3>LAPORAN JURNAL MENGAJAR, ABSENSI, PENILAIAN UJIAN & ADAB</h3>
+          <hr/>
+          <table class="meta">
+            <tr><td width="150"><b>Kelas</b></td><td>: ${cls.name}</td><td width="150"><b>Semester</b></td><td>: ${appData.config.semester}</td></tr>
+            <tr><td><b>Guru Pengampu</b></td><td>: ${appData.config.teacher}</td><td><b>NIP / NIY</b></td><td>: ${appData.config.nip}</td></tr>
+          </table>
+
+          <h4>A. REKAPITULASI NILAI AKHIR SEMUA MATA PELAJARAN & KEHADIRAN</h4>
+          <table>
+            <thead>
+              <tr>
+                <th width="30">No</th><th width="70">NIS</th><th>Nama Siswa</th><th>H/S/I/A (%)</th>${subjThs}<th>Rata2 Adab</th><th>Rata2 Akhir</th>
+              </tr>
+            </thead>
+            <tbody>${summaryTrs || '<tr><td colspan="7" style="text-align:center;">Belum ada data</td></tr>'}</tbody>
+          </table>
+
+          ${perSubjectSections}
+
+          <h4>C. JURNAL KEGIATAN PEMBELAJARAN</h4>
+          <table>
+            <thead>
+              <tr>
+                <th width="30">No</th><th width="85">Tanggal</th><th width="120">Mata Pelajaran</th><th>Materi Pokok</th><th width="110">Kehadiran</th><th>Catatan</th>
+              </tr>
+            </thead>
+            <tbody>${jurnalTr || '<tr><td colspan="6" style="text-align:center;">Belum ada jurnal</td></tr>'}</tbody>
+          </table>
+
+          <div style="margin-top: 30px; text-align: right; padding-right: 40px;">
+            <p>${todayStr}<br/>Guru Pengampu,</p>
+            <br/><br/><br/>
+            <p><b><u>${appData.config.teacher}</u></b><br/>NIP/NIY. ${appData.config.nip}</p>
+          </div>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Laporan_Jurnal_MultiMapel_${cls.name.replace(/\s+/g, '_')}.doc`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    // ==================== BACKUP & RESTORE JSON ====================
+    function backupJSON() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appData));
+      const a = document.createElement('a');
+      a.href = dataStr;
+      a.download = `Backup_Jurnal_MultiMapel_${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function restoreJSON(event) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.classes && Array.isArray(parsed.classes)) {
+            appData = normalizeDataStructure(parsed);
+            saveState();
+            alert('Database berhasil dipulihkan & disinkronkan!');
+          }
+        } catch (err) {
+          alert('File backup tidak valid.');
+        }
+      };
+      reader.readAsText(event.target.files[0]);
+    }
+
+    // Start
+    initDate();
+    renderAll();
+    initFirebaseFromSavedConfig();
+  </script>
+</body>
+</html>
